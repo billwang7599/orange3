@@ -664,7 +664,11 @@ class KNNBase:
     def fit(self, X, Y, W=None):
         if self.params["metric_params"] is None and \
                         self.params.get("metric") == "mahalanobis":
-            self.params["metric_params"] = {"V": np.cov(X.T)}
+            # V depends on X; don't store it in self.params because the same
+            # learner can be fitted to other data, also from other threads
+            clf = self._initialize_wrapped()
+            clf.set_params(metric_params={"V": np.cov(X.T)})
+            return self.__returns__(clf.fit(X, Y.reshape(-1)))
         if self.params["metric"] == "cosine":
             X = normalize(X, norm="l2", axis=1, copy=True)
         return super().fit(X, Y, W)

@@ -84,6 +84,34 @@ class TestKNNLearner(unittest.TestCase):
         mse = MSE(results)
         self.assertLess(mse[1], mse[0])
 
+    def test_mahalanobis_reused_learner(self):
+        for learner_class, data in ((KNNLearner, self.iris),
+                                    (KNNRegressionLearner, self.housing)):
+            with self.subTest(learner_class.__name__):
+                learner = learner_class(metric="mahalanobis")
+                learner(data[::3])
+                self.assertIsNone(learner.params["metric_params"])
+
+                model = learner(data)
+                np.testing.assert_almost_equal(
+                    model.skl_model.metric_params["V"], np.cov(data.X.T))
+                fresh = learner_class(metric="mahalanobis")(data)
+                np.testing.assert_equal(model(data), fresh(data))
+
+                fewer_columns = data.transform(
+                    Domain(data.domain.attributes[:3], data.domain.class_var))
+                model = learner(fewer_columns)
+                self.assertEqual(len(model(fewer_columns)), len(data))
+
+    def test_mahalanobis_user_metric_params(self):
+        metric_params = {"V": np.eye(4)}
+        learner = KNNLearner(metric="mahalanobis", metric_params=metric_params)
+        model = learner(self.iris)
+        self.assertIs(learner.params["metric_params"], metric_params)
+        np.testing.assert_equal(
+            model(self.iris, model.Probs),
+            KNNLearner()(self.iris)(self.iris, model.Probs))
+
     def test_supports_weights(self):
         self.assertFalse(KNNLearner().supports_weights)
         self.assertFalse(KNNRegressionLearner().supports_weights)
